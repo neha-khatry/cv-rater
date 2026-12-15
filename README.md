@@ -31,6 +31,33 @@ An AI-powered CV evaluation tool built with FastAPI. Upload a PDF resume to rece
   - **Listed only:** appears in the skills list but is not backed by a project.
   - **Missing:** not found in the CV.
 
+## Workflow Architecture
+
+The CV evaluation pipeline uses LangGraph to organize CV parsing, scoring, and optional job-description matching.
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+    __start__([<p>__start__</p>]):::first
+    parse(parse)
+    score(score)
+    match(match)
+    __end__([<p>__end__</p>]):::last
+    __start__ --> parse;
+    parse --> score;
+    score -.-> __end__;
+    score -.-> match;
+    match --> __end__;
+    classDef default fill:#f2f0ff,line-height:1.2
+    classDef first fill-opacity:0
+    classDef last fill:#bfb6fc
+```
+
+
 ## Design Decisions
 
 - **The LLM extracts, code decides.** Scoring math, skill matching and validation run in deterministic Python, which keeps results consistent and testable.
@@ -89,7 +116,6 @@ An AI-powered CV evaluation tool built with FastAPI. Upload a PDF resume to rece
 
 ## Roadmap
 
-- LangGraph agent workflow (parse, score and match as graph nodes)
 - Critic loop that checks feedback against the source CV
 - Small evaluation set to measure scoring consistency
 - Streamlit frontend and deployment

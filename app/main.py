@@ -3,9 +3,8 @@ from fastapi.responses import JSONResponse
 from app.schemas import CVData, RatingResponse
 from app.services.pdf_parser import extract_text
 from app.services.cv_parser import parse_cv
-from app.services.scorer import score_cv
 from app.llm import LLMOutputError, DailyLimitError
-from app.services.jd_matcher import parse_jd, match_jd
+from app.graph import graph
 
 app = FastAPI(title="CV Rater")
 
@@ -33,12 +32,12 @@ async def rate_cv(
     ):
     text = await read_pdf_text(file)
     cv = await parse_cv(text)
-    rating = await score_cv(cv)
-
-    if job_description and job_description.strip():
-        jd = await parse_jd(job_description)
-        rating.jd_match = match_jd(cv, jd)
-
+    result = await graph.ainvoke({
+        "raw_text": text,
+        "job_description": job_description or "",
+    })
+    rating = result["rating"]
+    rating.jd_match = result.get("jd_match")
     return rating
    
 
