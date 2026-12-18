@@ -37,6 +37,8 @@ async def rate_cv(
         "job_description": job_description or "",
     })
     rating = result["rating"]
+    for section, reason in (result.get("critic_notes") or {}).items():
+        rating.notes.append(f"unverified feedback ({section}): {reason}")
     rating.jd_match = result.get("jd_match")
     return rating
    

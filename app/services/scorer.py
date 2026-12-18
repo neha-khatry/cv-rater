@@ -30,7 +30,10 @@ prompt = ChatPromptTemplate.from_messages([
      "- Do not comment on date formats, abbreviations, or fields like project type or labels. Never suggest changing dates. \n"
      "- Action verbs such as Build, Developed or Implemented count as the candidate's own contribution.\n"
      "- Ignore trivia a recruiter would not care about (abbreviations, minor formatting)."),
-    ("user", "Section: {section}\n\nContent:\n{content}"),
+    ("user", 
+     "Section: {section}\n\nContent:\n{content}\n\n"
+     "Reviewer correction (adjust your feedback accordingly, or 'none'): {note}"
+     ),
 ])
 
 def to_text(value) -> str:
@@ -41,11 +44,11 @@ def to_text(value) -> str:
         indent=2,
     )
 
-async def score_section(section: str, content: str) -> SectionScore:
+async def score_section(section: str, content: str, note: str | None = None) -> SectionScore:
     if not content:
         return SectionScore(section=section, score=0, fix="Add this section to your CV.")
 
-    key = f"{os.getenv('OPENROUTER_MODEL')}|{prompt!r}|{RUBRICS[section]}|{section}|{content}"
+    key = f"{os.getenv('OPENROUTER_MODEL')}|{prompt!r}|{RUBRICS[section]}|{section}|{content}|{note}"
     cached = cache_get("score", key, SectionScore)
     if cached:
         print(f"[cache] score hit: {section}")
@@ -53,13 +56,31 @@ async def score_section(section: str, content: str) -> SectionScore:
 
     chain = prompt | get_llm().with_structured_output(SectionScore, method="function_calling")
     result = await invoke_structured(
-        chain, {"section": section, "rubric": RUBRICS[section], "content": content}
+        chain,
+        {"section": section, "rubric": RUBRICS[section], "content": content, "note": note or "none"},
     )
     result.section = section
     cache_set("score", key, result)
     return result
 
-async def score_cv(cv: CVData) -> RatingResponse:
+def build_rating(results: list[SectionScore], skipped: list[str]) -> RatingResponse:
+    total_weight = sum(WEIGHTS[r.section] for r in results)
+    overall = round(sum(r.score * WEIGHTS[r.section] for r in results) / total_weight * 10)
+    weakest = sorted(
+        results, key=lambda r: WEIGHTS[r.section] * (10 - r.score), reverse=True
+    )[:2]
+    return RatingResponse(
+        overall_score=overall,
+        sections=results,
+        top_fixes=[f"{r.section}: {r.fix}" for r in weakest],
+        notes=[f"{n}: not on CV, excluded from the score" for n in skipped],
+    )
+
+async def score_cv(
+    cv: CVData,
+    previous: RatingResponse | None = None,
+    notes: dict[str, str] | None = None,
+) -> RatingResponse:
     content = {
         "skills": to_text(cv.skills),
         "experience": to_text(cv.experience),
@@ -69,9 +90,16 @@ async def score_cv(cv: CVData) -> RatingResponse:
     skipped = [n for n, c in content.items() if not c and n in OPTIONAL]
     active = {n: c for n, c in content.items() if n not in skipped}
 
-    results = await asyncio.gather(
-        *(score_section(n, c) for n, c in active.items())
-    )
+    notes = notes or {}
+    kept = {r.section: r for r in previous.sections} if previous else {}
+
+    async def run(name: str, text: str) -> SectionScore:
+        if name in kept and name not in notes:
+            return kept[name]
+        return await score_section(name, text, notes.get(name))
+
+    results = await asyncio.gather(*(run(n, c) for n, c in active.items()))
+    return build_rating(list(results), skipped)
 
     total_weight = sum(WEIGHTS[r.section] for r in results)
     overall = round(sum(r.score * WEIGHTS[r.section] for r in results) / total_weight * 10)

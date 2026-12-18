@@ -71,3 +71,11 @@ class RatingResponse(BaseModel):
     top_fixes: list[str]
     notes: list[str] = []
     jd_match: JDMatch | None = None
+
+class Problem(BaseModel):
+    section: str
+    reason: str
+
+class CriticVerdict(BaseModel):
+    problems: list[Problem] = []
+    
