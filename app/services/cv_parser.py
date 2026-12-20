@@ -12,9 +12,13 @@ Rules:
 - Never copy dates from one section into another.
 - For projects: `project_type` is a label like "Major Project" or "Personal Project". `description` is only real descriptive sentences.
 - Capture project names, bullets, tech stack and links exactly as written.
-- Only fill a project's `link` if a URL is written next to that specific project. Never reuse the header or profile link."""
+- Only fill a project's `link` if a URL is written next to that specific project. Never reuse the header or profile link.
+- For skills: if the CV groups skills under headings (for example "Backend:" or "Databases:"), put each heading in `skill_groups` as a category with its items, exactly as written. If there are no headings, use one group named "Skills".
+- List certifications in `certifications`, one entry per certification, exactly as written."""
 
 def validate_cv(cv: CVData, raw_text: str) -> tuple[CVData, list[str]]:
+    if cv.skill_groups:
+        cv.skills = list(dict.fromkeys(i for g in cv.skill_groups for i in g.items))
     haystack = " ".join(raw_text.lower().split())
     warnings = []
 

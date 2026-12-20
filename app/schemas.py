@@ -20,6 +20,10 @@ class Project(BaseModel):
     link: str | None = None
     project_type: str | None = None
 
+class SkillGroup(BaseModel):
+    category: str
+    items: list[str] = []
+
 class CVData(BaseModel):
     name: str
     email: str | None = None
@@ -28,6 +32,8 @@ class CVData(BaseModel):
     experience: list[Experience] = []
     projects: list[Project] = []
     summary: str | None = None
+    skill_groups: list[SkillGroup] = []
+    certifications: list[str] = []
 
 class SectionScore(BaseModel):
     section: str
@@ -48,6 +54,17 @@ class SectionScore(BaseModel):
                 pass
             return [v]
         return v
+
+    @field_validator("fix", mode="after")
+    @classmethod
+    def normalize_fix(cls, v: str) -> str:
+        v = v.strip()
+        return "" if v.lower().rstrip(".") in {"none", "n/a", "na", "nothing", "no fix needed"} else v
+
+    @field_validator("issues", mode="after")
+    @classmethod
+    def drop_banned_issues(cls, v: list[str]) -> list[str]:
+        return [i for i in v if "proficien" not in i.lower()]
 
 class JobDescription(BaseModel):
     title: str

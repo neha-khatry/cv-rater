@@ -1,19 +1,18 @@
 import asyncio
-import json
+import os
 from langchain_core.prompts import ChatPromptTemplate
+from app.cache import cache_get, cache_set
 from app.llm import get_llm, invoke_structured
 from app.schemas import CVData, SectionScore, RatingResponse
-import os 
-from app.cache import cache_get, cache_set
 
 RUBRICS = {
-    "skills": "Specific named tools, libraries and techniques (no vague filler), grouped logically, easy to scan.",
+    "skills": "If skills sit under clear category headings and are specific named tools, libraries or techniques, score 7. Add 1 point for a good spread across the target areas. Score below 6 only if the list is vague, unorganized or padded with filler. A skills section is a list by design: never ask for sentences, explanations, project descriptions or proficiency levels. If it is already well organized, return an empty fix.",
     "experience": "Action-led bullets, quantified impact, clear scope and role, concise.",
     "projects": "Each project shows what it does, the tech stack, the candidate's own contribution, and measurable results where possible. Links are a bonus.",
-    "education": "Degree, institution and dates are clear. Coursework or achievements are a bonus, not a requirement.",
+    "education": "If degree, institution and dates are all clear, score 7. Add 1 to 2 points for relevant coursework, honors or a thesis. Score below 6 only if key details are missing.",
 }
 
-WEIGHTS = {"experience": 0.35, "projects": 0.30, "skills": 0.20, "education":0.15}
+WEIGHTS = {"experience": 0.35, "projects": 0.30, "skills": 0.20, "education": 0.15}
 OPTIONAL = {"experience"}
 
 prompt = ChatPromptTemplate.from_messages([
@@ -23,26 +22,43 @@ prompt = ChatPromptTemplate.from_messages([
      "Scale: 5 = typical student CV, 7 = strong, 9+ = exceptional. Use 0-2 only if the section is nearly empty.\n"
      "Rules:\n"
      "- Judge ONLY the content provided. Never assume anything about other sections.\n"
-     "- `strengths` and `issues`: at most 3 each, one short sentence each, quoting the CV's own wording.\n"
-     "- `fix`: ONE concrete action, max 2 sentences.\n"
+     "- `strengths` and `issues`: at most 3 each, one short full sentence each. Quote only short phrases from the CV.\n"
+     "- `fix`: ONE concrete action, max 2 sentences. If there is nothing worth fixing, return an empty string.\n"
+     "- A score below 7 must come with at least one issue.\n"
      "- Never invent facts, metrics or context. In examples use placeholders like [X%] or [problem].\n"
      "- Never suggest adding tools or skills the candidate has not listed.\n"
-     "- Do not comment on date formats, abbreviations, or fields like project type or labels. Never suggest changing dates. \n"
-     "- Action verbs such as Build, Developed or Implemented count as the candidate's own contribution.\n"
-     "- Ignore trivia a recruiter would not care about (abbreviations, minor formatting)."),
-    ("user", 
+     "- Never suggest proficiency labels, ratings or skill bars.\n"
+     "- Write in plain language. Never mention field names, JSON, or URLs.\n"
+     "- Do not comment on date formats, abbreviations, or project labels. Never suggest changing dates.\n"
+     "- Action verbs such as Built, Developed or Implemented count as the candidate's own contribution.\n"
+     "- Ignore trivia a recruiter would not care about."),
+    ("user",
      "Section: {section}\n\nContent:\n{content}\n\n"
-     "Reviewer correction (adjust your feedback accordingly, or 'none'): {note}"
-     ),
+     "Reviewer correction (adjust your feedback accordingly, or 'none'): {note}"),
 ])
 
-def to_text(value) -> str:
-    if not value:
-        return ""
-    return json.dumps(
-        [v.model_dump() if hasattr(v, "model_dump") else v for v in value],
-        indent=2,
-    )
+
+def fmt_project(p) -> str:
+    lines = [f"Project: {p.name}"]
+    if p.project_type:
+        lines.append(f"Type: {p.project_type}")
+    if p.description:
+        lines.append(f"Description: {p.description}")
+    if p.tech_stack:
+        lines.append("Tech stack: " + ", ".join(p.tech_stack))
+    lines += [f"- {b}" for b in p.bullets]
+    lines.append("Link: yes" if p.link else "Link: none")
+    return "\n".join(lines)
+
+
+def fmt_experience(e) -> str:
+    head = f"{e.role} at {e.company}" + (f" ({e.duration})" if e.duration else "")
+    return "\n".join([head, *[f"- {b}" for b in e.bullets]])
+
+
+def fmt_education(e) -> str:
+    return f"{e.degree}, {e.institution}" + (f" ({e.year})" if e.year else "")
+
 
 async def score_section(section: str, content: str, note: str | None = None) -> SectionScore:
     if not content:
@@ -50,7 +66,7 @@ async def score_section(section: str, content: str, note: str | None = None) -> 
 
     key = f"{os.getenv('OPENROUTER_MODEL')}|{prompt!r}|{RUBRICS[section]}|{section}|{content}|{note}"
     cached = cache_get("score", key, SectionScore)
-    if cached:
+    if cached and cached.section == section:
         print(f"[cache] score hit: {section}")
         return cached
 
@@ -63,11 +79,13 @@ async def score_section(section: str, content: str, note: str | None = None) -> 
     cache_set("score", key, result)
     return result
 
+
 def build_rating(results: list[SectionScore], skipped: list[str]) -> RatingResponse:
     total_weight = sum(WEIGHTS[r.section] for r in results)
     overall = round(sum(r.score * WEIGHTS[r.section] for r in results) / total_weight * 10)
+    candidates = [r for r in results if r.fix and r.score < 9]
     weakest = sorted(
-        results, key=lambda r: WEIGHTS[r.section] * (10 - r.score), reverse=True
+        candidates, key=lambda r: WEIGHTS[r.section] * (10 - r.score), reverse=True
     )[:2]
     return RatingResponse(
         overall_score=overall,
@@ -76,16 +94,21 @@ def build_rating(results: list[SectionScore], skipped: list[str]) -> RatingRespo
         notes=[f"{n}: not on CV, excluded from the score" for n in skipped],
     )
 
+def fmt_skills(cv: CVData) -> str:
+    if cv.skill_groups:
+        return "\n".join(f"{g.category}: {', '.join(g.items)}" for g in cv.skill_groups)
+    return ", ".join(cv.skills)
+
 async def score_cv(
     cv: CVData,
     previous: RatingResponse | None = None,
     notes: dict[str, str] | None = None,
 ) -> RatingResponse:
     content = {
-        "skills": to_text(cv.skills),
-        "experience": to_text(cv.experience),
-        "projects": to_text(cv.projects),
-        "education": to_text(cv.education),
+        "skills": fmt_skills(cv),
+        "experience": "\n\n".join(fmt_experience(e) for e in cv.experience),
+        "projects": "\n\n".join(fmt_project(p) for p in cv.projects),
+        "education": "\n".join(fmt_education(e) for e in cv.education),
     }
     skipped = [n for n, c in content.items() if not c and n in OPTIONAL]
     active = {n: c for n, c in content.items() if n not in skipped}
@@ -100,15 +123,3 @@ async def score_cv(
 
     results = await asyncio.gather(*(run(n, c) for n, c in active.items()))
     return build_rating(list(results), skipped)
-
-    total_weight = sum(WEIGHTS[r.section] for r in results)
-    overall = round(sum(r.score * WEIGHTS[r.section] for r in results) / total_weight * 10)
-    weakest = sorted(
-        results, key=lambda r: WEIGHTS[r.section]* (10 - r.score), reverse=True)[:2]
-
-    return RatingResponse(
-        overall_score=overall,
-        sections=results,
-        top_fixes=[f"{r.section}: {r.fix}" for r in weakest],
-        notes=[f"{n}: not on CV, excluded from the score" for n in skipped],
-    )

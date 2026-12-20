@@ -1,3 +1,5 @@
+import json
+from fastapi.responses import StreamingResponse 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import JSONResponse
 from app.schemas import CVData, RatingResponse
@@ -5,6 +7,7 @@ from app.services.pdf_parser import extract_text
 from app.services.cv_parser import parse_cv
 from app.llm import LLMOutputError, DailyLimitError
 from app.graph import graph
+
 
 app = FastAPI(title="CV Rater")
 
@@ -55,3 +58,53 @@ async def llm_output_error_handler(request, exc):
 @app.exception_handler(DailyLimitError)
 async def daily_limit_handler(request, exc):
     return JSONResponse(status_code=429, content={"detail": str(exc)})
+
+
+def describe(node: str, payload: dict) -> str:
+    if node == "parse":
+        cv = payload["cv_data"]
+        return f"found {len(cv.skills)} skills, {len(cv.projects)} projects, {len(cv.education)} education entries"
+    if node == "score":
+        return f"overall score so far: {payload['rating'].overall_score}"
+    if node == "critic":
+        n = len(payload.get("critic_notes") or {})
+        return "no factual problems found" if n == 0 else f"{n} section(s) flagged, re-scoring them"
+    if node == "match":
+        return f"job match: {payload['jd_match'].match_score}%"
+    return ""
+
+@app.post("/rate/stream")
+async def rate_stream(
+    file: UploadFile = File(...),
+    job_description: str | None = Form(None),
+):
+    data = await file.read()
+    if not data.startswith(b"%PDF"):
+        raise HTTPException(status_code=400, detail="Not a PDF")
+    text = extract_text(data)
+    if not text:
+        raise HTTPException(status_code=422, detail="No text found. Is this a scanned PDF?")
+
+    async def events():
+        final: dict = {}
+        try:
+            async for update in graph.astream(
+                {"raw_text": text, "job_description": job_description or ""},
+                stream_mode="updates",
+            ):
+                for node, payload in update.items():
+                    payload = payload or {}
+                    final.update(payload)
+                    yield json.dumps({"event": "step", "node": node, "detail": describe(node, payload)}) + "\n"
+
+            rating = final["rating"]
+            rating.jd_match = final.get("jd_match")
+            for section, reason in (final.get("critic_notes") or {}).items():
+                rating.notes.append(f"unverified feedback ({section}): {reason}")
+            yield json.dumps({"event": "result", "data": rating.model_dump()}) + "\n"
+        except LLMOutputError as e:
+            yield json.dumps({"event": "error", "detail": str(e)}) + "\n"
+        except Exception as e:
+            yield json.dumps({"event": "error", "detail": f"Unexpected error: {e!r}"}) + "\n"
+
+    return StreamingResponse(events(), media_type="application/x-ndjson")
