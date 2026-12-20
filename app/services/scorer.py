@@ -6,7 +6,7 @@ from app.llm import get_llm, invoke_structured
 from app.schemas import CVData, SectionScore, RatingResponse
 
 RUBRICS = {
-    "skills": "If skills sit under clear category headings and are specific named tools, libraries or techniques, score 7. Add 1 point for a good spread across the target areas. Score below 6 only if the list is vague, unorganized or padded with filler. A skills section is a list by design: never ask for sentences, explanations, project descriptions or proficiency levels. If it is already well organized, return an empty fix.",
+    "skills": "If skills sit under clear category headings and are specific named tools, libraries or techniques, score 7. Add 1 to 2 points for breadth across areas such as backend, data/ML, databases and deployment tools. Basic or generic entries (MS Office, HTML, CSS, Internet) count for little. Score below 6 only if the list is vague, unorganized or padded with filler. A skills section is a list by design: never ask for sentences, explanations, project descriptions or proficiency levels. If it is already well organized, return an empty fix.",
     "experience": "Action-led bullets, quantified impact, clear scope and role, concise.",
     "projects": "Each project shows what it does, the tech stack, the candidate's own contribution, and measurable results where possible. Links are a bonus.",
     "education": "If degree, institution and dates are all clear, score 7. Add 1 to 2 points for relevant coursework, honors or a thesis. Score below 6 only if key details are missing.",

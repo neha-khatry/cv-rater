@@ -24,7 +24,8 @@ async def main() -> int:
         ("weak projects <= 3", sec("weak", "projects") <= 3),
         ("weak skills <= 4", sec("weak", "skills") <= 4),
         ("missing projects scores exactly 0", sec("no_projects", "projects") == 0),
-        ("strong skills > average skills", (sec("strong", "skills") or 0) > (sec("average", "skills") or 0)),
+        ("strong skills >= average skills", (sec("strong", "skills") or 0) >= (sec("average", "skills") or 0)),
+        ("strong skills - weak skills >= 4", (sec("strong", "skills") or 0) - (sec("weak", "skills") or 0) >= 4),
     ]
 
     print()

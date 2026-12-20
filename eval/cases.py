@@ -1,4 +1,4 @@
-from app.schemas import CVData, Education, Project
+from app.schemas import CVData, Education, Project, SkillGroup
 
 EDU = [Education(institution="Example Institute of Technology",
                  degree="B.E. in Computer Engineering", year="2022-2026")]
@@ -71,3 +71,25 @@ CASES = {
         projects=[],
     ),
 }
+
+# Mirror production: the parser gives the scorer grouped skills.
+SKILL_GROUPS = {
+    "strong": {
+        "Languages": ["Python", "SQL"],
+        "Backend": ["FastAPI", "Django"],
+        "Data & ML": ["scikit-learn", "XGBoost", "pandas"],
+        "Databases": ["PostgreSQL", "Redis"],
+        "Tools": ["Docker", "Git"],
+    },
+    "average": {
+        "Languages": ["Python", "SQL", "HTML", "CSS"],
+        "Backend": ["Django"],
+        "Data & ML": ["scikit-learn"],
+        "Tools": ["Git"],
+    },
+    "weak": {"Skills": ["Computer", "MS Office", "Internet"]},
+    "no_projects": {"Languages": ["Python", "SQL"]},
+}
+
+for _name, _cats in SKILL_GROUPS.items():
+    CASES[_name].skill_groups = [SkillGroup(category=c, items=i) for c, i in _cats.items()]
