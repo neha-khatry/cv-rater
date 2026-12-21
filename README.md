@@ -1,121 +1,128 @@
 # CV Rater
 
-An AI-powered CV evaluation tool built with FastAPI. Upload a PDF resume to receive structured feedback: section-wise scores, actionable fixes, and optional job-description skill matching.
+An AI-powered CV evaluation tool. Upload a PDF resume and get structured feedback: section-wise scores, actionable fixes, a fact-checking pass over its own feedback, and optional job-description skill matching. FastAPI backend, LangGraph agent workflow, Streamlit frontend.
 
 ## Tech Stack
 
 - **Backend:** FastAPI
-- **LLM Framework:** LangChain
-- **LLM Provider:** OpenRouter
-- **Data Validation:** Pydantic
-- **PDF Extraction:** pdfplumber
-- **Dependency Management:** uv
+- **Agent workflow:** LangGraph
+- **LLM framework / provider:** LangChain, OpenRouter
+- **Data validation:** Pydantic
+- **PDF extraction:** pdfplumber
+- **Frontend:** Streamlit
+- **Dependency management:** uv
 
 ## How It Works
 
-### 1. CV Parsing
-- Extracts text from the PDF and preserves hyperlinks inline, so project links are not lost.
-- Uses an LLM to extract structured CV data (skills, education, experience, projects).
-- Grounds the output in the source text: employers and project links must literally appear in the CV, and incomplete parses are retried.
-
-### 2. CV Scoring
-- Scores each section with a focused LLM call and a section-specific rubric.
-- Returns strengths, issues, and one concrete fix per section.
-- Combines section scores into an overall score in Python using weights. Optional sections that are absent (such as experience) are excluded and the weights are renormalized.
-
-### 3. Job Description Matching (Optional)
-- Parses the job description into required and preferred skills.
-- Matches them against the CV in plain Python, with synonym handling (for example DRF and Django REST Framework).
-- Classifies each skill as:
-  - **Evidenced:** used in a project or experience entry.
-  - **Listed only:** appears in the skills list but is not backed by a project.
-  - **Missing:** not found in the CV.
-
-## Workflow Architecture
-
-The CV evaluation pipeline uses LangGraph to organize CV parsing, scoring, and optional job-description matching.
-
 ```mermaid
----
-config:
-  flowchart:
-    curve: linear
----
-graph TD;
-    __start__([<p>__start__</p>]):::first
-    parse(parse)
-    score(score)
-    match(match)
-    __end__([<p>__end__</p>]):::last
-    __start__ --> parse;
-    parse --> score;
-    score -.-> __end__;
-    score -.-> match;
-    match --> __end__;
-    classDef default fill:#f2f0ff,line-height:1.2
-    classDef first fill-opacity:0
-    classDef last fill:#bfb6fc
+graph TD
+    S([start]) --> P[parse]
+    P --> SC[score]
+    SC --> C[critic]
+    C -->|problems found, under pass cap| SC
+    C -->|job description given| M[match]
+    C -->|no job description| E([end])
+    M --> E
 ```
 
+### 1. Parse
+- Extracts PDF text and keeps hyperlinks inline, so project links are not lost.
+- An LLM extracts structured data: skills (with their groups), education, experience, projects, certifications.
+- Output is grounded in the source text: employers and project links must literally appear in the CV, and incomplete parses are retried.
+
+### 2. Score
+- One focused LLM call per section, each with its own rubric.
+- Returns strengths, issues and one concrete fix per section.
+- The overall score is computed in Python with section weights. Optional sections that are absent (such as experience) are excluded and the weights are renormalized.
+
+### 3. Critic loop
+- Code computes a fact sheet from the parsed CV (for example, which projects have links).
+- A critic node checks the feedback against those facts and flags contradictions.
+- Flagged sections are re-scored with the correction, capped at two passes. Anything still flagged is shown to the user as unverified.
+
+### 4. Job description match (optional)
+- The JD is parsed into required and preferred skills.
+- Matching runs in plain Python with synonym handling (DRF and Django REST Framework).
+- Each skill is classified as **evidenced** (used in a project or experience), **listed only**, or **missing**.
 
 ## Design Decisions
 
-- **The LLM extracts, code decides.** Scoring math, skill matching and validation run in deterministic Python, which keeps results consistent and testable.
-- **Every LLM call is guarded.** Outputs are schema-validated, retried on failure, and cached after validation, so reruns cost nothing.
-- **Narrow prompts beat broad ones.** One focused call per section gives more specific feedback than one "rate this CV" call.
+- **The LLM extracts, code decides.** Scoring math, skill matching and validation are deterministic and testable.
+- **Every LLM call is guarded.** Outputs are schema-validated, retried on failure, and cached only after validation.
+- **Narrow prompts beat broad ones.** One call per section gives more specific feedback than one "rate this CV" call.
+- **Unverified output is labeled, not hidden.** If the critic cap is reached with a problem still open, the UI says so.
+
+## Evaluation
+
+Four synthetic CVs (strong, average, weak, missing projects) check scoring behavior. The cases never use real people's data.
+
+```bash
+uv run python -m eval.run_eval
+CACHE_DISABLED=1 uv run python -m eval.consistency average 3
+```
+
+| Check | Result |
+|---|---|
+| Ordering and separation checks (strong > average > weak, 15+ point gap, missing section scores 0) | 9/9 pass |
+| Run-to-run spread on the average case, 3 runs | 3 points (64, 64, 61) |
+
+The cases mirror production input (grouped skills), because an eval on unrealistic input measures nothing.
 
 ## Getting Started
 
 ### Prerequisites
-- [uv](https://docs.astral.sh/uv/) (installs the correct Python version automatically)
+- [uv](https://docs.astral.sh/uv/) (installs the right Python automatically)
 - An [OpenRouter API key](https://openrouter.ai/)
 
 ### Setup
 
-1. Clone the repository:
+1. Clone and install:
 
    ```bash
    git clone https://github.com/neha-khatry/cv-rater.git
    cd cv-rater
-   ```
-
-2. Install dependencies:
-
-   ```bash
    uv sync
    ```
 
-3. Configure environment variables:
+2. Configure environment variables:
 
    ```bash
    cp .env.example .env
    ```
 
-   Add your OpenRouter API key to `.env`.
+   Add your OpenRouter key to `.env`. `OPENROUTER_MODEL` can be any tool-calling model.
 
-4. Start the server:
+3. Start the API:
 
    ```bash
    uv run uvicorn app.main:app --reload
    ```
 
-5. Open the interactive API docs at http://127.0.0.1:8000/docs
+4. In a second terminal, start the UI:
+
+   ```bash
+   uv run streamlit run frontend/app.py
+   ```
+
+   The UI opens at http://localhost:8501. API docs are at http://127.0.0.1:8000/docs.
 
 ## API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/parse` | Upload a PDF CV and get the extracted structured data. |
-| POST | `/rate` | Upload a PDF CV (and optionally a `job_description` text field) and get scores, fixes, and a skill match. |
+| POST | `/rate` | Upload a PDF CV (and an optional `job_description` field) and get scores, fixes and a skill match. |
+| POST | `/rate/stream` | Same as `/rate`, streamed as NDJSON events so a UI can show live progress. |
 
 ## Limitations
 
-- Text-based PDFs only. Scanned CVs need OCR, which is not implemented yet.
-- Output quality depends on the chosen model. Free OpenRouter models are rate-limited and less consistent.
-- Parsed and scored results are cached locally in `.cache/` (git-ignored). Delete the folder to clear them.
+- Text-based PDFs only. Scanned CVs need OCR, which is not implemented.
+- Free OpenRouter models are rate-limited and slow: individual calls ranged from a few seconds to several minutes in testing. Results are cached locally in `.cache/` (git-ignored), so repeat runs are instant.
+- Skills scoring has low resolution. It separates strong from weak lists but cannot rank two adequate lists against each other.
+- Certifications are parsed but not scored.
 
 ## Roadmap
 
-- Critic loop that checks feedback against the source CV
-- Small evaluation set to measure scoring consistency
-- Streamlit frontend and deployment
+- Deployment
+- Score certifications
+- OCR fallback for scanned PDFs
