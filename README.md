@@ -2,6 +2,17 @@
 
 An AI-powered CV evaluation tool. Upload a PDF resume and get structured feedback: section-wise scores, actionable fixes, a fact-checking pass over its own feedback, and optional job-description skill matching. FastAPI backend, LangGraph agent workflow, Streamlit frontend.
 
+## Demo
+
+Screenshots use a synthetic CV, not a real person.
+
+![Live progress while the CV is analysed](docs/screenshots/1.png)
+![Overall score and top recommended fixes](docs/screenshots/2.png)
+![CV section-wise evaluation - Part 1](docs/screenshots/3.png)
+![CV section-wise evaluation - Part 2](docs/screenshots/4.png)
+![Job description skill matching - Part 1](docs/screenshots/5.png)
+![Job description skill matching - Part 2](docs/screenshots/6.png)
+
 ## Tech Stack
 
 - **Backend:** FastAPI
@@ -120,6 +131,7 @@ The cases mirror production input (grouped skills), because an eval on unrealist
 - Free OpenRouter models are rate-limited and slow: individual calls ranged from a few seconds to several minutes in testing. Results are cached locally in `.cache/` (git-ignored), so repeat runs are instant.
 - Skills scoring has low resolution. It separates strong from weak lists but cannot rank two adequate lists against each other.
 - Certifications are parsed but not scored.
+- Section scores can vary by 1 to 2 points between runs of the same CV, because the model's output varies. Overall scores stayed within 3 points in a 3-run check.
 
 ## Roadmap
 

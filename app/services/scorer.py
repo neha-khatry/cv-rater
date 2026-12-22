@@ -7,8 +7,8 @@ from app.schemas import CVData, SectionScore, RatingResponse
 
 RUBRICS = {
     "skills": "If skills sit under clear category headings and are specific named tools, libraries or techniques, score 7. Add 1 to 2 points for breadth across areas such as backend, data/ML, databases and deployment tools. Basic or generic entries (MS Office, HTML, CSS, Internet) count for little. Score below 6 only if the list is vague, unorganized or padded with filler. A skills section is a list by design: never ask for sentences, explanations, project descriptions or proficiency levels. If it is already well organized, return an empty fix.",
-    "experience": "Action-led bullets, quantified impact, clear scope and role, concise.",
-    "projects": "Each project shows what it does, the tech stack, the candidate's own contribution, and measurable results where possible. Links are a bonus.",
+    "experience": "Action-led bullets, quantified impact, clear scope and role, concise. Fixes must target a missing result or unclear scope in a specific bullet. Never suggest removing details about how something was done, and never comment on word order within a bullet.",
+    "projects": "Each project shows what it does, the tech stack, the candidate's own contribution, and measurable results where possible. Links are a bonus. Fixes must target a missing result, an unclear personal contribution or a missing link in a specific project. Never ask for overview sentences, section summaries or heading changes.",
     "education": "If degree, institution and dates are all clear, score 7. Add 1 to 2 points for relevant coursework, honors or a thesis. Score below 6 only if key details are missing.",
 }
 
@@ -47,7 +47,7 @@ def fmt_project(p) -> str:
     if p.tech_stack:
         lines.append("Tech stack: " + ", ".join(p.tech_stack))
     lines += [f"- {b}" for b in p.bullets]
-    lines.append("Link: yes" if p.link else "Link: none")
+    lines.append("The project has a public link." if p.link else "No public link is given for this project.")
     return "\n".join(lines)
 
 

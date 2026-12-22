@@ -32,9 +32,12 @@ def validate_cv(cv: CVData, raw_text: str) -> tuple[CVData, list[str]]:
     cv.experience = kept
 
     for p in cv.projects:
-        if p.link and p.link.lower() in haystack:
-            continue
-        p.link = None
+        if not (p.link and p.link.lower() in haystack):
+            p.link = None
+        if p.description:
+            desc = " ".join(p.description.lower().split())
+            if desc not in haystack:
+                p.description = None
 
     return cv, warnings
 

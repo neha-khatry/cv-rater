@@ -1,0 +1,12 @@
+
+[theme]
+base = "light"
+primaryColor = "#A9664D"
+backgroundColor = "#F8F1EA"
+secondaryBackgroundColor = "#EFE2D6"
+textColor = "#40251F"
+font = "sans serif"
+baseRadius = "small"
+
+[browser]
+gatherUsageStats = false

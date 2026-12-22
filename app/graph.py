@@ -37,6 +37,7 @@ async def score_node(state: CVState) -> dict:
 async def critic_node(state: CVState) -> dict:
     print("[graph] critic")   
     verdict = await critique(state["cv_data"], state["rating"])
+    print("[critic] flagged:", [(x.section, x.reason) for x in verdict.problems])
     return {
         "critic_notes": {p.section: p.reason for p in verdict.problems},
         "critic_passes": state.get("critic_passes", 0) + 1,

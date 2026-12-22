@@ -1,3 +1,4 @@
+import re
 import json
 from pydantic import BaseModel, Field, field_validator
 
@@ -46,13 +47,17 @@ class SectionScore(BaseModel):
     @classmethod
     def parse_stringified_list(cls, v):
         if isinstance(v, str):
+            s = v.strip()
             try:
-                parsed = json.loads(v)
+                parsed = json.loads(s)
                 if isinstance(parsed, list):
                     return parsed
             except json.JSONDecodeError:
                 pass
-            return [v]
+            if s.startswith("[") and s.endswith("]"):
+                parts = re.split(r"\]\s*\[", s[1:-1])
+                return [p.strip() for p in parts if p.strip()]
+            return [s]
         return v
 
     @field_validator("fix", mode="after")
