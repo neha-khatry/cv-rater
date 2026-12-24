@@ -1,6 +1,6 @@
 # CV Rater
 
-An AI-powered CV evaluation tool. Upload a PDF resume and get structured feedback: section-wise scores, actionable fixes, a fact-checking pass over its own feedback, and optional job-description skill matching. FastAPI backend, LangGraph agent workflow, Streamlit frontend.
+An AI-powered CV evaluation tool. Upload a PDF resume and get structured feedback: section-wise scores, actionable fixes, a fact-checking pass over its own feedback, optional job-description skill matching, and a chat to ask questions about your CV. FastAPI backend, LangGraph agent workflow, Streamlit frontend.
 
 ## Demo
 
@@ -12,6 +12,8 @@ Screenshots use a synthetic CV, not a real person.
 ![CV section-wise evaluation - Part 2](docs/screenshots/4.png)
 ![Job description skill matching - Part 1](docs/screenshots/5.png)
 ![Job description skill matching - Part 2](docs/screenshots/6.png)
+![CV question answering - Part 1](docs/screenshots/7.png)
+![CV question answering - Part 2](docs/screenshots/8.png)
 
 ## Tech Stack
 
@@ -49,12 +51,17 @@ graph TD
 ### 3. Critic loop
 - Code computes a fact sheet from the parsed CV (for example, which projects have links).
 - A critic node checks the feedback against those facts and flags contradictions.
-- Flagged sections are re-scored with the correction, capped at two passes. Anything still flagged is shown to the user as unverified.
+- Flagged sections are re-scored once with the correction, then checked again. Anything still flagged is shown to the user as unverified.
 
 ### 4. Job description match (optional)
 - The JD is parsed into required and preferred skills.
 - Matching runs in plain Python with synonym handling (DRF and Django REST Framework).
 - Each skill is classified as **evidenced** (used in a project or experience), **listed only**, or **missing**.
+
+### 5. Ask about your CV
+- After rating, ask follow-up questions in a chat.
+- Answers use only the parsed CV, the rating and the last few messages.
+- The model is told not to invent facts and to say when the CV does not cover a question.
 
 ## Design Decisions
 
@@ -124,6 +131,7 @@ The cases mirror production input (grouped skills), because an eval on unrealist
 | POST | `/parse` | Upload a PDF CV and get the extracted structured data. |
 | POST | `/rate` | Upload a PDF CV (and an optional `job_description` field) and get scores, fixes and a skill match. |
 | POST | `/rate/stream` | Same as `/rate`, streamed as NDJSON events so a UI can show live progress. |
+| POST | `/ask` | Upload a PDF CV with a `question` (and optional `rating` and `history`) and get an answer. |
 
 ## Limitations
 
