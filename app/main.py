@@ -35,7 +35,6 @@ async def rate_cv(
     job_description: str | None = Form(None),
     ):
     text = await read_pdf_text(file)
-    cv = await parse_cv(text)
     result = await graph.ainvoke({
         "raw_text": text,
         "job_description": job_description or "",
