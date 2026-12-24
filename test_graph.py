@@ -1,17 +1,20 @@
 import asyncio
 import app.graph as g
-from app.schemas import CVData, RatingResponse, JobDescription
+from app.schemas import CVData, RatingResponse, JobDescription, CriticVerdict
 
 async def fake_parse(text):
     return CVData(name="T", skills=["Python"])
 
-async def fake_score(cv):
+async def fake_score(cv, previous=None, notes=None):
     return RatingResponse(overall_score=50, sections=[], top_fixes=[])
 
 async def fake_jd(text):
     return JobDescription(title="Intern", required_skills=["Python"])
 
-g.parse_cv, g.score_cv, g.parse_jd = fake_parse, fake_score, fake_jd
+async def fake_critique(cv, rating):
+    return CriticVerdict()
+
+g.parse_cv, g.score_cv, g.parse_jd, g.critique = fake_parse, fake_score, fake_jd, fake_critique
 
 async def main():
     a = await g.graph.ainvoke({"raw_text": "x"})

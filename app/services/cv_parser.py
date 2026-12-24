@@ -78,4 +78,4 @@ def missing_sections(cv:CVData, raw_text:str) -> list[str]:
         has_heading = any(name in l and len(l) <=30 for l in lines)
         if has_heading and not getattr(cv, name):
             missing.append(name)
-        return missing
+    return missing
