@@ -86,6 +86,13 @@ CACHE_DISABLED=1 uv run python -m eval.consistency average 3
 
 The cases mirror production input (grouped skills), because an eval on unrealistic input measures nothing.
 
+Graph routing tests use fake LLM functions, so they need no real API calls:
+
+```bash
+uv run python test_graph.py
+uv run python test_critic_loop.py
+```
+
 ## Getting Started
 
 ### Prerequisites
