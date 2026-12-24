@@ -100,4 +100,8 @@ class Problem(BaseModel):
 
 class CriticVerdict(BaseModel):
     problems: list[Problem] = []
+
+class QAAnswer(BaseModel):
+    answer:str
+    found_in_cv: bool = True
     

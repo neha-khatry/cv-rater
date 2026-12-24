@@ -2,9 +2,10 @@ import json
 from fastapi.responses import StreamingResponse 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import JSONResponse
-from app.schemas import CVData, RatingResponse
+from app.schemas import CVData, RatingResponse, QAAnswer
 from app.services.pdf_parser import extract_text
 from app.services.cv_parser import parse_cv
+from app.services.qa import answer_question
 from app.llm import LLMOutputError, DailyLimitError
 from app.graph import graph
 
@@ -50,6 +51,17 @@ async def rate_cv(
 async def parse_only(file: UploadFile = File(...)):
     text = await read_pdf_text(file)
     return await parse_cv(text)
+
+@app.post("/ask", response_model=QAAnswer)
+async def ask(
+    file: UploadFile = File(...),
+    question: str = Form(..., min_length=3, max_length=500),
+    rating: str = Form("", max_length=8000),
+    history: str = Form("", max_length=4000),
+):
+    text = await read_pdf_text(file)
+    cv = await parse_cv(text)
+    return await answer_question(cv, question, rating, history)
 
 @app.exception_handler(LLMOutputError)
 async def llm_output_error_handler(request, exc):

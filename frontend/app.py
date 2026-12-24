@@ -677,6 +677,7 @@ if st.button(
 
                         elif ev["event"] == "result":
                             st.session_state["result"] = ev["data"]
+                            st.session_state["result_file"] = file.file_id
 
                         elif ev["event"] == "error":
                             error = ev["detail"]
@@ -844,6 +845,52 @@ if result:
             "Missing: not found in the CV."
         )
 
+if file and result and st.session_state.get("result_file") == file.file_id:
+
+    # start a new chat when a different file is uploaded
+    if st.session_state.get("chat_file") != file.file_id:
+        st.session_state["chat_file"] = file.file_id
+        st.session_state["chat"] = []
+
+    st.subheader("Ask about your CV")
+
+    for turn in st.session_state["chat"]:
+        with st.chat_message(turn["role"]):
+            st.markdown(turn["text"])
+
+    question = st.chat_input("e.g. Why did my projects score this?", max_chars=500)
+
+    if question:
+        with st.chat_message("user"):
+            st.markdown(question)
+
+        history = "\n".join(
+            f"{t['role']}: {t['text']}" for t in st.session_state["chat"][-6:]
+        )[-4000:]
+
+        try:
+            with st.spinner("Thinking..."):
+                resp = httpx.post(
+                    f"{API_URL}/ask",
+                    files={"file": (file.name, file.getvalue(), "application/pdf")},
+                    data={
+                        "question": question,
+                        "rating": json.dumps(result)[:8000],
+                        "history": history,
+                    },
+                    timeout=httpx.Timeout(300, connect=10),
+                )
+            resp.raise_for_status()
+            answer = resp.json()["answer"]
+        except httpx.HTTPError as e:
+            st.error(f"Couldn't get an answer: {e}")
+        else:
+            with st.chat_message("assistant"):
+                st.markdown(answer)
+            st.session_state["chat"] += [
+                {"role": "user", "text": question},
+                {"role": "assistant", "text": answer},
+            ]
 
 # --------------------------------------------------
 # FOOTER
